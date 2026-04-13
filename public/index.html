@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Huffman File Compressor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+    h1 { font-size: 2rem; font-weight: 700; color: #38bdf8; margin-bottom: 8px; }
+    p.subtitle { color: #94a3b8; margin-bottom: 36px; font-size: 0.95rem; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 24px; }
+    .tab {
+      padding: 10px 28px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 0.95rem; font-weight: 600; background: #1e293b; color: #94a3b8; transition: all 0.2s;
+    }
+    .tab.active { background: #38bdf8; color: #0f172a; }
+
+    .card {
+      background: #1e293b; border-radius: 16px; padding: 32px;
+      width: 100%; max-width: 520px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    .drop-zone {
+      border: 2px dashed #334155; border-radius: 12px; padding: 40px;
+      text-align: center; cursor: pointer; transition: border-color 0.2s; margin-bottom: 20px;
+    }
+    .drop-zone:hover, .drop-zone.dragover { border-color: #38bdf8; }
+    .drop-zone .icon { font-size: 2.5rem; margin-bottom: 10px; }
+    .drop-zone p { color: #94a3b8; font-size: 0.9rem; }
+    .drop-zone .filename { color: #38bdf8; font-weight: 600; margin-top: 8px; }
+    input[type="file"] { display: none; }
+
+    button.action-btn {
+      width: 100%; padding: 12px; background: #38bdf8; color: #0f172a;
+      border: none; border-radius: 10px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: background 0.2s;
+    }
+    button.action-btn:hover { background: #7dd3fc; }
+    button.action-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+    .stats { margin-top: 24px; background: #0f172a; border-radius: 10px; padding: 20px; display: none; }
+    .stats.show { display: block; }
+    .stat-row {
+      display: flex; justify-content: space-between; padding: 6px 0;
+      border-bottom: 1px solid #1e293b; font-size: 0.9rem;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: #94a3b8; }
+    .stat-value { color: #38bdf8; font-weight: 600; }
+    .ratio-bar-bg { background: #1e293b; border-radius: 99px; height: 8px; overflow: hidden; margin-top: 8px; }
+    .ratio-bar { height: 8px; background: linear-gradient(90deg, #38bdf8, #818cf8); border-radius: 99px; transition: width 0.6s ease; }
+
+    .download-btn {
+      display: none; margin-top: 16px; width: 100%; padding: 10px;
+      background: #22c55e; color: #fff; border: none; border-radius: 10px;
+      font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: background 0.2s;
+    }
+    .download-btn:hover { background: #16a34a; }
+    .download-btn.show { display: block; }
+
+    .error { color: #f87171; margin-top: 12px; font-size: 0.9rem; display: none; }
+    .error.show { display: block; }
+    .loader { display: none; text-align: center; margin-top: 16px; color: #94a3b8; }
+    .loader.show { display: block; }
+  </style>
+</head>
+<body>
+  <h1>&#9889; Huffman Compressor</h1>
+  <p class="subtitle">Lossless file compression using Huffman Coding</p>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('compress')">Compress</button>
+    <button class="tab" onclick="switchTab('decompress')">Decompress</button>
+  </div>
+
+  <div class="card">
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="icon">&#128193;</div>
+      <p>Drag &amp; drop a file here or click to browse</p>
+      <div class="filename" id="fileName"></div>
+    </div>
+    <input type="file" id="fileInput" onchange="handleFile(this.files[0])"/>
+
+    <button class="action-btn" id="actionBtn" onclick="processFile()" disabled>Compress File</button>
+
+    <div class="loader" id="loader">&#9203; Processing...</div>
+    <div class="error" id="errorMsg"></div>
+
+    <div class="stats" id="stats">
+      <div class="stat-row" id="origRow">
+        <span class="stat-label">Original Size</span>
+        <span class="stat-value" id="origSize"></span>
+      </div>
+      <div class="stat-row" id="compRow">
+        <span class="stat-label">Compressed Size</span>
+        <span class="stat-value" id="compSize"></span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Processing Time</span>
+        <span class="stat-value" id="procTime"></span>
+      </div>
+      <div id="ratioWrap">
+        <div class="stat-row" style="border:none; padding-bottom:4px">
+          <span class="stat-label">Compression Ratio</span>
+          <span class="stat-value" id="ratioVal"></span>
+        </div>
+        <div class="ratio-bar-bg"><div class="ratio-bar" id="ratioBar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <button class="download-btn" id="downloadBtn">&#11015; Download File</button>
+  </div>
+
+  <script>
+    let currentTab = 'compress';
+    let selectedFile = null;
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab').forEach((t, i) => {
+        t.classList.toggle('active', (i === 0 && tab === 'compress') || (i === 1 && tab === 'decompress'));
+      });
+      document.getElementById('actionBtn').textContent = tab === 'compress' ? 'Compress File' : 'Decompress File';
+      resetUI();
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      document.getElementById('fileName').textContent = file.name;
+      document.getElementById('actionBtn').disabled = false;
+      resetResults();
+    }
+
+    function resetResults() {
+      document.getElementById('stats').classList.remove('show');
+      document.getElementById('downloadBtn').classList.remove('show');
+      document.getElementById('errorMsg').classList.remove('show');
+    }
+
+    function resetUI() {
+      selectedFile = null;
+      document.getElementById('fileName').textContent = '';
+      document.getElementById('fileInput').value = '';
+      document.getElementById('actionBtn').disabled = true;
+      resetResults();
+    }
+
+    async function processFile() {
+      if (!selectedFile) return;
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      document.getElementById('loader').classList.add('show');
+      document.getElementById('actionBtn').disabled = true;
+      document.getElementById('errorMsg').classList.remove('show');
+      document.getElementById('stats').classList.remove('show');
+      document.getElementById('downloadBtn').classList.remove('show');
+
+      try {
+        const res = await fetch('/' + currentTab, { method: 'POST', body: formData });
+        const data = await res.json();
+        document.getElementById('loader').classList.remove('show');
+        if (!res.ok) throw new Error(data.error || 'Server error');
+
+        document.getElementById('procTime').textContent = data.time;
+
+        const isCompress = currentTab === 'compress';
+        document.getElementById('origRow').style.display = isCompress ? 'flex' : 'none';
+        document.getElementById('compRow').style.display = isCompress ? 'flex' : 'none';
+        document.getElementById('ratioWrap').style.display = isCompress ? 'block' : 'none';
+
+        if (isCompress) {
+          document.getElementById('origSize').textContent = formatBytes(data.originalSize);
+          document.getElementById('compSize').textContent = formatBytes(data.compressedSize);
+          document.getElementById('ratioVal').textContent = data.ratio + '%';
+          setTimeout(() => {
+            document.getElementById('ratioBar').style.width = Math.max(0, Math.min(100, data.ratio)) + '%';
+          }, 100);
+        }
+
+        document.getElementById('stats').classList.add('show');
+        const dlBtn = document.getElementById('downloadBtn');
+        dlBtn.classList.add('show');
+        dlBtn.onclick = () => downloadFile(data.data, data.filename);
+
+      } catch (e) {
+        document.getElementById('loader').classList.remove('show');
+        const errEl = document.getElementById('errorMsg');
+        errEl.textContent = 'Error: ' + e.message;
+        errEl.classList.add('show');
+      }
+      document.getElementById('actionBtn').disabled = false;
+    }
+
+    function downloadFile(base64, filename) {
+      const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes]));
+      a.download = filename;
+      a.click();
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(2) + ' KB';
+      return (b / 1048576).toFixed(2) + ' MB';
+    }
+
+    const dz = document.getElementById('dropZone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>
